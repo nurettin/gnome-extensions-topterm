@@ -5,7 +5,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Vte", "3.91")
 gi.require_version("Gdk", "4.0")
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Vte
 
 from topterm import session
 from topterm.config import Shortcuts, Sound
@@ -14,6 +14,7 @@ from topterm.tab import TerminalTab, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP
 
 # How stale the remembered tabs may be when the session ends without warning (reboot, crash).
 SAVE_INTERVAL_S = 5
+OUTPUT_IDLE_MS = 1000
 COVERAGE_STEP = 5
 COVERAGE_MIN = 10
 COVERAGE_MAX = 100
@@ -75,6 +76,7 @@ class TopTermWindow(Adw.ApplicationWindow):
         self.set_title("topterm")
         self.set_default_size(1200, 400)
 
+        self.output_timeouts: dict[Adw.TabPage, GLib.Source] = {}
         self.tab_view = Adw.TabView()
         self.tab_view.connect("close-page", self._on_close_page)
         self.tab_view.connect("page-detached", self._on_page_detached)
@@ -143,8 +145,25 @@ class TopTermWindow(Adw.ApplicationWindow):
         )
         page = self.tab_view.append(tab)
         page.set_title(title or f"Terminal {self.tab_view.get_n_pages()}")
+        tab.terminal.connect("contents-changed", self._on_tab_output, page)
         self.tab_view.set_selected_page(page)
         return page
+
+    def _on_tab_output(self, _terminal: Vte.Terminal, page: Adw.TabPage) -> None:
+        timeout = self.output_timeouts.get(page)
+        if timeout is None:
+            timeout = GLib.timeout_source_new(OUTPUT_IDLE_MS)
+            timeout.set_callback(self._on_tab_idle, page)
+            timeout.attach()
+            self.output_timeouts[page] = timeout
+            page.set_loading(True)
+        else:
+            timeout.set_ready_time(GLib.get_monotonic_time() + OUTPUT_IDLE_MS * 1000)
+
+    def _on_tab_idle(self, page: Adw.TabPage) -> bool:
+        del self.output_timeouts[page]
+        page.set_loading(False)
+        return GLib.SOURCE_REMOVE
 
     def save_tabs(self) -> None:
         pages = (self.tab_view.get_nth_page(i) for i in range(self.tab_view.get_n_pages()))
@@ -346,6 +365,10 @@ class TopTermWindow(Adw.ApplicationWindow):
         return True
 
     def _on_page_detached(self, view: Adw.TabView, page: Adw.TabPage, pos: int) -> None:
+        page.get_child().terminal.disconnect_by_func(self._on_tab_output)
+        timeout = self.output_timeouts.pop(page, None)
+        if timeout is not None:
+            timeout.destroy()
         self.save_tabs()
         if view.get_n_pages() == 0:
             self.get_application().quit()

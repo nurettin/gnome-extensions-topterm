@@ -18,6 +18,7 @@ If that is a problem for you, fork it.
 
 - Dropdown terminal pinned to the top of the primary monitor, height = configurable % of screen
 - Tabs (Adw.TabView), per-launch font zoom, transparency, custom background
+- Each tab shows a spinner while its terminal prints or rewrites text, even in the background. The spinner disappears after one second of quiet.
 - F1 toggle keybinding registered through a tiny GNOME Shell extension that talks to the app over D-Bus
 - All UI/keybinding state persisted in a plain `~/.config/topterm/config.ini`
 - Tabs survive restarts and reboots: each tab's title, directory and foreground command are saved to `~/.local/state/topterm/tabs.json` every 5 seconds. On the next launch a tab that was running Claude Code resumes its session (`claude <flags> --resume <id>`); any other command is typed back at the prompt without running.

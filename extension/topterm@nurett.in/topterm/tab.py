@@ -1,3 +1,4 @@
+import os
 from typing import Callable
 
 import gi
@@ -8,6 +9,7 @@ gi.require_version("Vte", "3.91")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte
 
 from topterm.config import Sound
+from topterm.csv_viewer import CsvViewer, local_csv
 from topterm.graphics import Graphics
 from topterm.terminal_io import TerminalIO
 from topterm.image import render_texture
@@ -23,6 +25,7 @@ PCRE2_CASELESS = 0x00000008
 PCRE2_MULTILINE = 0x00000400
 SEARCH_FLAGS = PCRE2_CASELESS | PCRE2_MULTILINE
 
+CSV_REGEX = r"(?i)(?:[~./\w-]+)\.csv\b"
 URL_REGEX = (
     r"(?:https?|ftp|file)://"
     r"[^\s<>\"'`{}|\\^\[\]]+"
@@ -60,7 +63,8 @@ class TerminalTab(Gtk.Box):
         # scrollback lands out of view at the bottom.
         self.terminal.set_scroll_on_insert(True)
         self.terminal.set_allow_hyperlink(True)
-        self._add_url_matcher()
+        self._add_matcher(URL_REGEX)
+        self._add_matcher(CSV_REGEX)
         self.set_appearance(
             bg_rgba=bg_rgba, fg_rgba=fg_rgba, palette=palette, font=font
         )
@@ -204,9 +208,9 @@ class TerminalTab(Gtk.Box):
         )
         self.terminal.feed(b"\r\n" + data)
 
-    def _add_url_matcher(self) -> None:
+    def _add_matcher(self, pattern: str) -> None:
         try:
-            regex = Vte.Regex.new_for_match(URL_REGEX, -1, SEARCH_FLAGS)
+            regex = Vte.Regex.new_for_match(pattern, -1, SEARCH_FLAGS)
         except GLib.Error:
             return
         tag = self.terminal.match_add_regex(regex, 0)
@@ -228,8 +232,15 @@ class TerminalTab(Gtk.Box):
             uri = match
         if uri is None:
             return
-        Gio.AppInfo.launch_default_for_uri(uri, None)
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        path = local_csv(uri)
+        if path is None:
+            Gio.AppInfo.launch_default_for_uri(uri, None)
+            return
+        title, _ = self.terminal.get_termprop_string(Vte.TERMPROP_XTERM_TITLE)
+        viewer = CsvViewer(path, os.tcgetpgrp(self.io.child_fd), title or "")
+        viewer.connect("closed", lambda *_: self.terminal.grab_focus())
+        viewer.present(self)
 
     def _on_scroll(self, controller: Gtk.EventControllerScroll, dx: float, dy: float) -> bool:
         event = controller.get_current_event()

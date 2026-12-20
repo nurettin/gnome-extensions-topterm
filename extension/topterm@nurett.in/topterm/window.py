@@ -51,7 +51,7 @@ HELP_TEXT = (
     "  Ctrl++ / Ctrl+-      zoom in / out  (also Ctrl+Scroll)\n"
     "  Middle-click         paste primary selection\n"
     "  Ctrl+Shift+V         paste (images shown as blocks)\n"
-    "  Ctrl+Click           open URL under pointer\n"
+    "  Ctrl+Click           open a CSV table or follow a URL\n"
     "\n"
     "Config: ~/.config/topterm/config.ini, style.css"
 )

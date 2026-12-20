@@ -40,8 +40,12 @@ Ctrl+Shift+T / O     more transparent / more opaque (5%)
 Ctrl++ / Ctrl+-      zoom in / out  (also Ctrl+Scroll)
 Middle-click         paste primary selection
 Ctrl+Shift+V         paste (images shown as blocks)
-Ctrl+Click           open URL under pointer
+Ctrl+Click           open a CSV table or follow a URL
 ```
+
+Ctrl+Click a local CSV filename to preview it. Click a header to sort, type in the filter to narrow the rows, and click a cell to copy its original text. The 0.00 toggle controls rounding. Escape closes the table. Topterm treats the first row as headers and previews up to 50,000 rows, 500,000 cells and 256 columns in UTF-8 comma-separated files.
+
+For filenames drawn by Codex without hyperlink metadata, Ctrl+Click looks up matching links in the active thread’s local assistant messages. If multiple files match, select the path you want. A normal click still opens the Codex sidebar.
 
 ## Install
 

@@ -23,6 +23,8 @@ class TerminalIO:
         tty.setraw(self.peer)
         terminal.set_pty(Vte.Pty.new_foreign_sync(master))
         self.child_fd = self.child.get_fd()
+        # VTE normally consumes the TIOCPKT status byte on each master read.
+        fcntl.ioctl(self.child_fd, termios.TIOCPKT, struct.pack("i", 0))
         self.reads = {}
         self.writes = {}
         self.pending = {}

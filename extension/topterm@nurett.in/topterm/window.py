@@ -166,13 +166,18 @@ class TopTermWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def save_tabs(self) -> None:
-        pages = (self.tab_view.get_nth_page(i) for i in range(self.tab_view.get_n_pages()))
-        states = (
-            session.snapshot(page.get_title(), page.get_child().shell_pid)
-            for page in pages
-            if page.get_child().shell_pid is not None
-        )
-        session.save(self.app.tabs_path, [state for state in states if state is not None])
+        states = []
+        for i in range(self.tab_view.get_n_pages()):
+            page = self.tab_view.get_nth_page(i)
+            tab = page.get_child()
+            if tab.shell_pid is None:
+                continue
+            # The foreground program sets the VTE title. F2 owns the page label.
+            terminal_title, _ = tab.terminal.get_termprop_string(Vte.TERMPROP_XTERM_TITLE)
+            state = session.snapshot(page.get_title(), tab.shell_pid, terminal_title)
+            if state is not None:
+                states.append(state)
+        session.save(self.app.tabs_path, states)
 
     def _on_save_tick(self) -> bool:
         self.save_tabs()

@@ -22,7 +22,8 @@ If that is a problem for you, fork it.
 - Codex CLI image previews use direct Kitty PNG transfers. Topterm supports the cursor placements and deletion commands Codex uses in a regular tab. Kitty file transfers and tmux virtual placements are outside this support.
 - F1 toggle keybinding registered through a tiny GNOME Shell extension that talks to the app over D-Bus
 - All UI/keybinding state persisted in a plain `~/.config/topterm/config.ini`
-- Tabs survive restarts and reboots: each tab's title, directory and foreground command are saved to `~/.local/state/topterm/tabs.json` every 5 seconds. On the next launch a tab that was running Claude Code resumes its session (`claude <flags> --resume <id>`); Codex opens its resume picker or resumes directly when Topterm can identify the thread. Other commands are typed back at the prompt without running.
+- Topterm saves each tab's F2 label, directory and foreground command to `~/.local/state/topterm/tabs.json` every 5 seconds. Claude Code and Codex resume their saved conversations on launch. Other commands are typed back at the prompt without running.
+- When a Codex tab has no saved thread ID, choose a conversation in the resume picker once. Topterm asks the restored client to publish its thread ID through the terminal title and saves it on the next snapshot. If the ID is missing or ambiguous, the picker opens again. To publish the ID from a manually started client too, run `codex -c 'tui.terminal_title=["thread-id"]'`.
 - Optional sounds for dropping down, putting away, switching tabs, pressing Enter and new output lines, and an optional `style.css` for a theme's own look (a frame, say). Both are off until configured.
 
 ## Shortcuts

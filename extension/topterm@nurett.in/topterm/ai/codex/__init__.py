@@ -11,24 +11,30 @@ SHORT_ID = re.compile(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{5})\.\.\.")
 
 
 def client_files(pid: int) -> set[Path]:
-    """Find the state index and any rollout files open in this client."""
+    """Find the client’s state index even after idle SQLite connections close."""
     files = set()
+    home = None
     try:
         for fd in Path(f"/proc/{pid}/fd").iterdir():
             try:
                 path = fd.readlink()
             except FileNotFoundError:
                 continue
-            if path.is_absolute() and (path.match("state_*.sqlite") or path.match("rollout-*.jsonl")):
+            if not path.is_absolute():
+                continue
+            if path.match("tmp/arg0-*/codex-arg0*/.lock"):
+                home = path.parents[3]
+            elif path.match("state_*.sqlite") or path.match("rollout-*.jsonl"):
                 files.add(path)
     except (FileNotFoundError, PermissionError):
         pass
+    if home is not None and not any(path.suffix == ".sqlite" for path in files):
+        files.update(home.glob("state_[0-9]*.sqlite"))
     return files
 
 
 def index_id(prefix: str, files: set[Path]) -> str | None:
-    # Codex 0.179 truncates thread-id to 29 characters plus "...". The daemon
-    # owns the rollout, but each client still opens its own thread index.
+    # Codex 0.179 truncates thread-id to 29 characters plus "...".
     threads = set()
     for path in files:
         if path.suffix != ".sqlite":
@@ -55,12 +61,15 @@ def parse_thread_id(value: str | None) -> str | None:
 def active_thread_id(args: list[str], files: set[Path], terminal_title: str) -> str | None:
     # /resume may have changed the thread since startup. A partial title
     # must resolve uniquely before we can safely restore that conversation.
-    match = SHORT_ID.fullmatch(terminal_title)
-    if match:
-        return parse_thread_id(index_id(match[1], files))
     if thread_id := parse_thread_id(terminal_title):
         return thread_id
     rollouts = [path.stem[-36:] for path in files if path.suffix == ".jsonl"]
+    match = SHORT_ID.fullmatch(terminal_title)
+    if match:
+        matching = [thread for thread in rollouts if thread.startswith(match[1])]
+        if len(matching) == 1:
+            return parse_thread_id(matching[0])
+        return parse_thread_id(index_id(match[1], files))
     if len(rollouts) == 1:
         return parse_thread_id(rollouts[0])
     if len(args) >= 2 and args[0] == "resume":

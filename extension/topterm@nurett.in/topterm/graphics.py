@@ -16,6 +16,7 @@ class Graphics(Gtk.Widget):
     def __init__(self, terminal):
         super().__init__(can_target=False, overflow=Gtk.Overflow.HIDDEN)
         self.terminal = terminal
+        self.cursor = (0, 0)
         self.images = {}
         self.placements = {}
         self.transfer = None
@@ -115,7 +116,11 @@ class Graphics(Gtk.Widget):
         rows = int(fields.get(b"r", b"0")) or (texture.get_height() + ch - 1) // ch
         if not (0 < cols <= 4096 and 0 < rows <= 4096):
             return
-        col, row = self.terminal.get_cursor_position()
+        # The cursor report is relative to the screen. VTE's cursor API
+        # includes an internal row offset even on the alternate screen.
+        col, row = self.cursor
+        adjustment = self.terminal.get_vadjustment()
+        row += adjustment.get_upper() - adjustment.get_page_size()
         self.placements[image_id] = texture, col, row, cols, rows
         self.queue_draw()
 

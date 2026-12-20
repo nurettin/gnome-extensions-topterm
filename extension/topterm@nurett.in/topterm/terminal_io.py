@@ -10,7 +10,7 @@ import tty
 
 from gi.repository import Gio, GLib, Vte
 
-CURSOR_REPORT = re.compile(rb"\x1b\[\?[0-9]+;[0-9]+;1R")
+CURSOR_REPORT = re.compile(rb"\x1b\[\?([0-9]+);([0-9]+);1R")
 READ = GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR
 
 
@@ -103,6 +103,8 @@ class TerminalIO:
                 self.barrier_timeout = 0
                 self.input_tail = b""
                 data = data[:match.start()] + data[match.end():]
+                row, column = map(int, match.groups())
+                self.graphics.cursor = column - 1, row - 1
                 self.graphics.command(packet)
                 self.after_text = False
                 self.process(packets)

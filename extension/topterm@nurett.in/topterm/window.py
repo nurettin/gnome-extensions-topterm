@@ -365,6 +365,7 @@ class TopTermWindow(Adw.ApplicationWindow):
         return True
 
     def _on_page_detached(self, view: Adw.TabView, page: Adw.TabPage, pos: int) -> None:
+        page.get_child().io.close()
         page.get_child().terminal.disconnect_by_func(self._on_tab_output)
         timeout = self.output_timeouts.pop(page, None)
         if timeout is not None:

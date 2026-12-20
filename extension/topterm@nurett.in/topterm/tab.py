@@ -8,6 +8,8 @@ gi.require_version("Vte", "3.91")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte
 
 from topterm.config import Sound
+from topterm.graphics import Graphics
+from topterm.terminal_io import TerminalIO
 from topterm.image import render_texture
 from topterm.sound import Speaker
 
@@ -79,7 +81,11 @@ class TerminalTab(Gtk.Box):
         self.terminal.search_set_wrap_around(True)
 
         self.append(self.search_bar)
-        self.append(self.terminal)
+        overlay = Gtk.Overlay(child=self.terminal)
+        graphics = Graphics(self.terminal)
+        overlay.add_overlay(graphics)
+        overlay.set_clip_overlay(graphics, True)
+        self.append(overlay)
 
         scroll = Gtk.EventControllerScroll.new(
             Gtk.EventControllerScrollFlags.VERTICAL
@@ -97,7 +103,6 @@ class TerminalTab(Gtk.Box):
         link_click.connect("pressed", self._on_link_click)
         self.terminal.add_controller(link_click)
 
-        self.terminal.connect("child-exited", lambda *_: self.on_exit(self))
         self.terminal.connect("contents-changed", self._on_contents_changed)
 
         # CAPTURE so the key is seen before VTE takes it; the handler always lets it through.
@@ -106,18 +111,11 @@ class TerminalTab(Gtk.Box):
         keys.connect("key-pressed", self._on_key_pressed)
         self.terminal.add_controller(keys)
 
-        self.terminal.spawn_async(
-            Vte.PtyFlags.DEFAULT,
-            cwd,
-            [shell],
-            [],
-            GLib.SpawnFlags.SEARCH_PATH,
-            None,
-            None,
-            -1,
-            None,
-            self._on_spawned,
-            None,
+        self.io = TerminalIO(self.terminal, graphics)
+        self.io.child.spawn_async(
+            cwd, [shell], ["TERM_PROGRAM=topterm-kitty"],
+            GLib.SpawnFlags.SEARCH_PATH, None, None, -1,
+            self.io.cancellable, self._on_spawned, None,
         )
 
         if typed is not None:
@@ -125,10 +123,21 @@ class TerminalTab(Gtk.Box):
         if banner is not None:
             self.terminal.feed(banner.encode("utf-8"))
 
-    def _on_spawned(self, _terminal: Vte.Terminal, pid: int, error: GLib.Error | None, _data: object) -> None:
-        if error is not None:
-            raise error
+    def _on_spawned(self, pty: Vte.Pty, result: Gio.AsyncResult, _data: object) -> None:
+        try:
+            _, pid = pty.spawn_finish(result)
+        except GLib.Error as error:
+            if self.io.closed and error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED):
+                return
+            raise
         self.shell_pid = pid
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, self._on_shell_exit)
+
+    def _on_shell_exit(self, _pid: int, _status: int) -> None:
+        self.shell_pid = None
+        if not self.io.closed:
+            self.io.close()
+            self.on_exit(self)
 
     def _type_at_first_prompt(self, typed: str) -> None:
         # Waiting for the prompt means readline already owns the tty, so the text is echoed once.

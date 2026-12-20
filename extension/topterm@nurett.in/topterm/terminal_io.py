@@ -4,6 +4,7 @@ import fcntl
 import os
 import pty
 import re
+import struct
 import termios
 import tty
 
@@ -41,7 +42,14 @@ class TerminalIO:
 
     def resize(self, *_):
         if not self.closed:
-            size = fcntl.ioctl(self.peer, termios.TIOCGWINSZ, bytes(8))
+            rows = self.terminal.get_row_count()
+            columns = self.terminal.get_column_count()
+            scale = self.terminal.get_scale_factor()
+            size = struct.pack(
+                "HHHH", rows, columns,
+                columns * self.terminal.get_char_width() * scale,
+                rows * self.terminal.get_char_height() * scale,
+            )
             if size != self.size:
                 fcntl.ioctl(self.child_fd, termios.TIOCSWINSZ, size)
                 self.size = size

@@ -34,6 +34,10 @@ class TabState:
         if self.codex_resume is not None:
             return shlex.join(self.codex_resume) + "\n"
         if self.command is not None:
+            if Path(self.command[0]).name == "codex":
+                resume = codex_resume_argv(self.command, None)
+                if resume is not None:
+                    return shlex.join(resume) + "\n"
             return shlex.join(self.command)
         return None
 
@@ -97,7 +101,7 @@ def claude_resume_argv(command: list[str], session: str) -> list[str]:
     return [*argv, "--resume", session]
 
 
-def codex_resume_argv(command: list[str], descriptors: Path) -> list[str] | None:
+def codex_resume_argv(command: list[str], descriptors: Path | None) -> list[str] | None:
     """Resume a known thread, or let the user pick when Codex owns the mapping."""
     args = command[1:]
     if args and args[0] in ("exec", "e", "review", "app-server", "mcp-server", "login", "logout", "fork"):
@@ -110,7 +114,7 @@ def codex_resume_argv(command: list[str], descriptors: Path) -> list[str] | None
 
     threads = set()
     try:
-        for fd in descriptors.iterdir():
+        for fd in (() if descriptors is None else descriptors.iterdir()):
             try:
                 path = Path(os.readlink(fd))
             except FileNotFoundError:
